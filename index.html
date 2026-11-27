@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cek Harga Barang</title>
+<style>
+:root{--bg:#f5f6f8;--card:#fff;--tx:#1a1d21;--mut:#6b7280;--ac:#16a34a;--bd:#e2e5ea}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b2026;--tx:#eef0f3;--mut:#9aa3af;--bd:#2c333b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;max-width:480px;margin-inline:auto}
+h1{font-size:20px;margin:0 0 12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+video{width:100%;border-radius:10px;background:#000;aspect-ratio:4/3;object-fit:cover}
+button{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:15px;cursor:pointer}
+button.sec{background:transparent;color:var(--tx);border:1px solid var(--bd)}
+input{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-size:15px}
+.row{display:flex;gap:8px;margin-top:8px}
+#hasil{text-align:center}
+#nama{font-size:18px;font-weight:600}
+#harga{font-size:36px;font-weight:700;color:var(--ac);margin:6px 0}
+#kode{color:var(--mut);font-size:13px}
+.err{color:#dc2626}
+.tbl{overflow-x:auto;font-size:14px}
+</style>
+</head>
+<body>
+<h1>🛒 Cek Harga Barang</h1>
+
+<div class="card">
+  <video id="vid" playsinline muted></video>
+  <div class="row">
+    <button id="btnKamera">Mulai Scan Kamera</button>
+    <button class="sec" id="btnStop">Stop</button>
+  </div>
+  <div id="info" style="color:var(--mut);font-size:13px;margin-top:8px"></div>
+</div>
+
+<div class="card">
+  <input id="manual" placeholder="Ketik / scan kode barcode (alat scanner USB juga bisa)" inputmode="numeric">
+  <div class="row"><button id="btnCari">Cek Harga</button></div>
+</div>
+
+<div class="card" id="hasil">
+  <div id="nama">Belum ada barang di-scan</div>
+  <div id="harga">Rp 0</div>
+  <div id="kode"></div>
+</div>
+
+<div class="card">
+  <b>Tambah / ubah produk</b>
+  <div class="row"><input id="nk" placeholder="Kode barcode"></div>
+  <div class="row"><input id="nn" placeholder="Nama produk"></div>
+  <div class="row"><input id="nh" placeholder="Harga" inputmode="numeric"></div>
+  <div class="row"><button id="btnSimpan">Simpan</button></div>
+  <div class="tbl" id="daftar" style="margin-top:10px"></div>
+</div>
+
+<script>
+let produk = {
+  "8999999000011": {nama: "Indomie Goreng", harga: 3500},
+  "8999999000028": {nama: "Aqua 600ml", harga: 4000},
+  "8999999000035": {nama: "Teh Botol Sosro", harga: 5500},
+  "8999999000042": {nama: "Roti Tawar", harga: 16000}
+};
+try { const s = localStorage.getItem("produk"); if (s) produk = JSON.parse(s); } catch(e){}
+function simpanLokal(){ try { localStorage.setItem("produk", JSON.stringify(produk)); } catch(e){} }
+
+const rp = n => "Rp " + Number(n).toLocaleString("id-ID");
+const $ = id => document.getElementById(id);
+
+let ctx;
+function beep(ok = true){
+  try{
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "square"; o.frequency.value = ok ? 1500 : 300;
+    g.gain.value = 0.15;
+    o.connect(g); g.connect(ctx.destination);
+    o.start(); o.stop(ctx.currentTime + (ok ? 0.12 : 0.35));
+  }catch(e){}
+}
+
+function tampil(kode){
+  kode = String(kode).trim();
+  if (!kode) return;
+  const p = produk[kode];
+  if (p){
+    $("nama").textContent = p.nama; $("nama").className = "";
+    $("harga").textContent = rp(p.harga);
+    beep(true);
+  } else {
+    $("nama").textContent = "Produk tidak ditemukan"; $("nama").className = "err";
+    $("harga").textContent = "Rp -";
+    beep(false);
+  }
+  $("kode").textContent = "Kode: " + kode;
+}
+
+function daftar(){
+  const rows = Object.entries(produk).map(([k,p]) =>
+    `<tr><td>${k}</td><td>${p.nama.replace(/</g,"&lt;")}</td><td>${rp(p.harga)}</td></tr>`).join("");
+  $("daftar").innerHTML = `<table style="width:100%;border-collapse:collapse"><tr><th align="left">Kode</th><th align="left">Nama</th><th align="left">Harga</th></tr>${rows}</table>`;
+}
+daftar();
+
+$("btnCari").onclick = () => { tampil($("manual").value); $("manual").value = ""; };
+$("manual").addEventListener("keydown", e => { if (e.key === "Enter") $("btnCari").click(); });
+
+$("btnSimpan").onclick = () => {
+  const k = $("nk").value.trim(), n = $("nn").value.trim(), h = parseInt($("nh").value, 10);
+  if (!k || !n || isNaN(h)) return;
+  produk[k] = {nama: n, harga: h};
+  simpanLokal(); daftar();
+  $("nk").value = $("nn").value = $("nh").value = "";
+};
+
+let stream = null, jalan = false, terakhir = "", waktu = 0;
+async function mulai(){
+  if (!("BarcodeDetector" in window)){
+    $("info").textContent = "Browser ini belum mendukung scan kamera. Pakai Chrome di Android, atau ketik/scan kode lewat kolom di bawah.";
+    return;
+  }
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}});
+    $("vid").srcObject = stream; await $("vid").play();
+    jalan = true; $("info").textContent = "Arahkan kamera ke barcode...";
+    const det = new BarcodeDetector({formats:["ean_13","ean_8","upc_a","upc_e","code_128","code_39","qr_code"]});
+    const loop = async () => {
+      if (!jalan) return;
+      try{
+        const hasil = await det.detect($("vid"));
+        if (hasil.length){
+          const v = hasil[0].rawValue, now = Date.now();
+          if (v !== terakhir || now - waktu > 2000){ terakhir = v; waktu = now; tampil(v); }
+        }
+      }catch(e){}
+      requestAnimationFrame(loop);
+    };
+    loop();
+  }catch(e){
+    $("info").textContent = "Kamera tidak bisa dibuka. Izinkan akses kamera, atau pakai kolom ketik manual.";
+  }
+}
+function berhenti(){
+  jalan = false;
+  if (stream){ stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $("vid").srcObject = null; $("info").textContent = "";
+}
+$("btnKamera").onclick = mulai;
+$("btnStop").onclick = berhenti;
+</script>
+</body>
+</html>
